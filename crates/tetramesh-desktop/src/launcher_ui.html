@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:">
+<title>TetraMesh × TetraKernel — Dashboard</title>
+<style>
+  :root {
+    --bg: #080b12;
+    --panel: #111827;
+    --panel-2: #0f172a;
+    --border: #243044;
+    --text: #e5e7eb;
+    --muted: #94a3b8;
+    --green: #00d266;
+    --green-dim: #0b3b2a;
+    --blue: #38bdf8;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(1100px 650px at 15% -10%, #10261f 0%, var(--bg) 55%);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  header.app-header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8, 11, 18, 0.82);
+    backdrop-filter: blur(8px);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: linear-gradient(145deg, #0a0a14, #10261f);
+    border: 1px solid #1f6f4a;
+    display: grid; place-items: center;
+    color: var(--green); font-weight: 800; font-size: 18px;
+    box-shadow: 0 0 24px rgba(0, 210, 102, 0.22);
+  }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.2px; }
+  .brand small { color: var(--muted); display: block; font-weight: 400; margin-top: 2px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pill {
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 6px 11px; font-size: 12px; color: var(--muted);
+    background: var(--panel-2);
+  }
+  .pill strong { color: var(--text); font-weight: 600; }
+  .pill.ok { border-color: #1f6f4a; color: #8ff0bd; background: var(--green-dim); }
+  .pill.warn { border-color: #7c5a12; color: #fbd38d; background: #2a1f0b; }
+  .pill.bad { border-color: #7f1d1d; color: #fca5a5; background: #2a1212; }
+  main { padding: 24px 24px 48px; max-width: 980px; margin: 0 auto; display: grid; gap: 16px; }
+  .card {
+    background: linear-gradient(180deg, rgba(17,24,39,0.95), rgba(15,23,42,0.95));
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+  }
+  .hero { border-color: #1f6f4a; background: linear-gradient(135deg, rgba(11,59,42,0.85), rgba(15,23,42,0.95)); }
+  .hero.disconnected { border-color: var(--border); background: linear-gradient(180deg, rgba(17,24,39,0.95), rgba(15,23,42,0.95)); }
+  .hero-top { display: flex; align-items: center; gap: 14px; }
+  .status-dot {
+    width: 14px; height: 14px; border-radius: 50%; flex: 0 0 auto;
+    background: #475569; box-shadow: 0 0 0 5px rgba(71,85,105,0.2);
+  }
+  .hero.connected .status-dot { background: var(--green); box-shadow: 0 0 0 5px rgba(0,210,102,0.18); }
+  .hero h2 { margin: 0; font-size: 24px; }
+  .hero p { margin: 5px 0 0; color: var(--muted); }
+  .hero.connected p { color: #a7f3d0; }
+  .summary-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+  @media (max-width: 620px) { .summary-row { grid-template-columns: 1fr; } }
+  .summary-box.tasks { background: rgba(8,11,18,0.35); }
+  .summary-box {
+    background: rgba(8,11,18,0.5); border: 1px solid rgba(36,48,68,0.9);
+    border-radius: 12px; padding: 12px 14px;
+  }
+  .summary-box .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; }
+  .summary-box .value { margin-top: 4px; font-family: var(--mono); font-size: 17px; color: var(--text); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+  button {
+    background: linear-gradient(180deg, #00d266, #00a651);
+    color: #04130b; border: 0; border-radius: 10px; padding: 10px 16px;
+    font-weight: 700; cursor: pointer; font-size: 13px;
+  }
+  button:hover { filter: brightness(1.08); }
+  button.secondary { background: #1e293b; color: var(--text); border: 1px solid #334155; }
+  button:disabled { opacity: 0.55; cursor: default; }
+  .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .card h2 { margin: 0; font-size: 16px; letter-spacing: 0.2px; }
+  .app-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  .app-chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: rgba(8,11,18,0.6); border: 1px solid #243044;
+    border-radius: 999px; padding: 7px 12px; font-size: 13px;
+  }
+  .app-chip::before {
+    content: ""; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--green); box-shadow: 0 0 8px rgba(0,210,102,0.6);
+  }
+  .app-speed {
+    color: #8ff0bd; font-family: var(--mono); font-size: 11px;
+    opacity: 0.85;
+  }
+  .empty { color: var(--muted); font-size: 13px; }
+  .steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 620px) { .steps { grid-template-columns: 1fr; } }
+  .step {
+    background: rgba(8,11,18,0.5); border: 1px solid #1c2739;
+    border-radius: 12px; padding: 12px 14px;
+  }
+  .step strong { display: block; margin-bottom: 4px; color: var(--text); }
+  .step span { color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .status-line { margin: 10px 0 0; min-height: 18px; font-size: 13px; color: #8ff0bd; }
+  .status-line.error { color: #fca5a5; }
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-mark">T</div>
+    <div>
+      <h1>TetraMesh <span class="muted">×</span> TetraKernel</h1>
+      <small>Boost your phone and PC together</small>
+    </div>
+  </div>
+  <div class="pills">
+    <span class="pill" id="connectionPill">Waiting for device</span>
+  </div>
+</header>
+
+<main>
+  <section class="card hero disconnected" id="deviceCard" aria-live="polite">
+    <div class="hero-top">
+      <div class="status-dot"></div>
+      <div>
+        <h2 id="deviceTitle">No device connected</h2>
+        <p id="deviceSubtitle">Plug in USB, or open TetraMesh on your phone over Wi-Fi.</p>
+      </div>
+    </div>
+    <div class="summary-row">
+      <div class="summary-box">
+        <div class="label">Shared resources</div>
+        <div class="value" id="resourceSummary">—</div>
+      </div>
+      <div class="summary-box">
+        <div class="label">Connection</div>
+        <div class="value" id="connectionSummary">Not connected</div>
+      </div>
+      <div class="summary-box tasks">
+        <div class="label">Tasks sent to phone</div>
+        <div class="value" id="tasksSent">0 tasks</div>
+      </div>
+      <div class="summary-box tasks">
+        <div class="label">Tasks received from phone</div>
+        <div class="value" id="tasksReceived">0 tasks</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" id="boostBothBtn">Boost Both</button>
+      <button type="button" class="secondary" id="pairPhoneBtn">Pair Phone</button>
+    </div>
+    <p class="status-line" id="actionStatus"></p>
+    <p class="muted" id="lastBoostLine" style="margin:8px 0 0;font-size:13px"></p>
+  </section>
+
+  <section class="card" aria-label="Boosted apps">
+    <div class="card-head">
+      <h2>Boosted apps</h2>
+      <span class="pill" id="boostedCount">0 apps</span>
+    </div>
+    <div class="app-list" id="boostedApps">
+      <div class="empty">No boosted apps yet — open apps while TetraKernel is running.</div>
+    </div>
+  </section>
+
+  <section class="card" id="howTo" aria-label="How to connect">
+    <div class="card-head">
+      <h2>How to connect</h2>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <strong>USB — plug and play</strong>
+        <span>Plug your phone in with USB debugging on. It connects and boosts both devices automatically.</span>
+      </div>
+      <div class="step">
+        <strong>Wi-Fi — pair once</strong>
+        <span>Keep this PC and your phone on the same Wi-Fi. Open TetraMesh on your phone and turn on Boost over Wi-Fi.</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const token = new URLSearchParams(location.search).get("token") || "";
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[c]);
+  const fmtBytes = (n) => {
+    if (n === null || n === undefined) return "Unknown";
+    n = Number(n);
+    if (!Number.isFinite(n)) return "Unknown";
+    const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let i = 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+    return n.toFixed(i === 0 ? 0 : 1) + " " + units[i];
+  };
+  const setStatus = (message, isError) => {
+    const el = $("actionStatus");
+    el.textContent = message || "";
+    el.className = "status-line" + (isError ? " error" : "");
+  };
+  async function api(path, options) {
+    const sep = path.includes("?") ? "&" : "?";
+    const res = await fetch(path + sep + "token=" + encodeURIComponent(token), {
+      headers: { "Content-Type": "application/json" },
+      ...(options || {})
+    });
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = text; }
+    if (!res.ok) {
+      const msg = data && data.error ? data.error : text;
+      throw new Error(msg || ("HTTP " + res.status));
+    }
+    return data;
+  }
+
+  function renderState(state) {
+    const simple = state.simple || {};
+    const peers = (state.connections && state.connections.peers) || [];
+    const onlinePeer = peers.find((p) => p.online) || null;
+    const phone = simple.phone || null;
+    const connected = !!onlinePeer;
+    const paused = simple.sharing_paused === true;
+
+    const card = $("deviceCard");
+    card.classList.toggle("connected", connected);
+    card.classList.toggle("disconnected", !connected);
+
+    const pill = $("connectionPill");
+    if (connected) {
+      pill.textContent = "Device connected";
+      pill.className = "pill ok";
+    } else if (paused) {
+      pill.textContent = "Sharing paused";
+      pill.className = "pill warn";
+    } else if (phone && phone.trusted) {
+      pill.textContent = "Waiting for " + (phone.device_name || "phone");
+      pill.className = "pill warn";
+    } else {
+      pill.textContent = "Waiting for device";
+      pill.className = "pill";
+    }
+
+    if (connected) {
+      const name = onlinePeer.device_name || phone?.device_name || "Phone";
+      const transport = (onlinePeer.transport || phone?.transport || "").toUpperCase();
+      $("deviceTitle").textContent = name + " connected";
+      $("deviceSubtitle").textContent = "Device connected — sharing resources and boosting both devices.";
+      $("connectionSummary").textContent = transport ? transport + " · connected" : "Connected";
+    } else if (phone && phone.trusted) {
+      $("deviceTitle").textContent = "Waiting for " + (phone.device_name || "your phone");
+      $("deviceSubtitle").textContent = "Plug in USB, or open TetraMesh on your phone over Wi-Fi.";
+      $("connectionSummary").textContent = "Paired · not connected";
+    } else {
+      $("deviceTitle").textContent = "No device connected";
+      $("deviceSubtitle").textContent = "Plug in USB, or open TetraMesh on your phone over Wi-Fi.";
+      $("connectionSummary").textContent = "Not connected";
+    }
+
+    const cluster = (state.resources && state.resources.cluster) || {};
+    const localCores = cluster.local_logical_cpus ?? null;
+    const totalCores = cluster.total_reported_cluster_cpus ?? simple.total_cores ?? null;
+    const totalMem = cluster.total_reported_cluster_memory_bytes ?? simple.total_memory_bytes ?? null;
+    let resourceText;
+    if (connected && totalCores !== null && totalCores !== undefined) {
+      resourceText = totalCores + " cores";
+      if (totalMem !== null && totalMem !== undefined) resourceText += " · " + fmtBytes(totalMem) + " RAM";
+      resourceText += " shared";
+    } else if (localCores !== null && localCores !== undefined) {
+      resourceText = "This PC: " + localCores + " cores";
+    } else {
+      resourceText = "Unknown";
+    }
+    $("resourceSummary").textContent = resourceText;
+
+    const sent = Number(simple.tasks_to_phone || 0);
+    const received = Number(simple.tasks_from_phone || 0);
+    $("tasksSent").textContent = sent + (sent === 1 ? " task" : " tasks");
+    $("tasksReceived").textContent = received + (received === 1 ? " task" : " tasks");
+
+    const lastBoost = $("lastBoostLine");
+    if (simple.last_boost_at) {
+      if (simple.last_phone_boost_ok === true) {
+        lastBoost.textContent = "✓ Phone and PC boosted";
+      } else if (simple.last_phone_boost_ok === false) {
+        lastBoost.textContent = "PC boosted — phone boost did not complete, try Boost Both";
+      } else {
+        lastBoost.textContent = "✓ PC boosted";
+      }
+    } else {
+      lastBoost.textContent = connected ? "Ready — Boost Both runs automatically." : "";
+    }
+
+    const apps = Array.isArray(simple.boosted_apps) ? simple.boosted_apps : [];
+    $("boostedCount").textContent = apps.length + (apps.length === 1 ? " app" : " apps");
+    $("boostedApps").innerHTML = apps.length
+      ? apps.map((app) => {
+          const name = typeof app === "string" ? app : (app && app.name) || "";
+          const speed = typeof app === "string" ? null : Number(app && app.speed_pct);
+          const speedHtml = Number.isFinite(speed)
+            ? `<span class="app-speed">+${Math.round(speed)}%</span>`
+            : "";
+          return `<span class="app-chip">${esc(name)}${speedHtml}</span>`;
+        }).join("")
+      : `<div class="empty">No boosted apps yet — open apps while TetraKernel is running.</div>`;
+
+    $("howTo").style.display = connected ? "none" : "";
+  }
+
+  async function refresh() {
+    try {
+      const state = await api("/api/state");
+      renderState(state);
+    } catch (e) {
+      setStatus("Dashboard refresh failed: " + e.message, true);
+    }
+  }
+
+  $("pairPhoneBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/arm_pairing", { method: "POST", body: "{}" });
+      const secs = res.seconds || 300;
+      setStatus("Pairing open for " + Math.round(secs / 60) + " min — open TetraMesh on your phone.");
+      await refresh();
+    } catch (e) {
+      setStatus("Could not open pairing: " + e.message, true);
+    }
+  });
+
+  $("boostBothBtn").addEventListener("click", async () => {
+    const btn = $("boostBothBtn");
+    btn.disabled = true;
+    setStatus("Boosting phone and PC…");
+    try {
+      const res = await api("/api/boost_both", { method: "POST", body: "{}" });
+      if (res.status === "both") {
+        setStatus("Phone and PC boosted ✓");
+      } else if (res.status === "desktop_only") {
+        setStatus("PC boosted — connect a phone to boost both.");
+      } else {
+        setStatus(res.summary || "Boost complete");
+      }
+      await refresh();
+    } catch (e) {
+      setStatus("Boost failed: " + e.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  refresh();
+  setInterval(refresh, 1000);
+})();
+</script>
+</body>
+</html>

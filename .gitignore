@@ -1,0 +1,37 @@
+# Rust build output
+target/
+**/target/
+*.rlib
+*.rmeta
+
+# Android / Gradle build output and local config
+.gradle/
+**/.gradle/
+build/
+**/build/
+local.properties
+android/local.properties
+*.iml
+.idea/
+*.keystore
+
+# Node / Tauri
+node_modules/
+desktop/dist/
+desktop/.vite/
+desktop/src-tauri/target/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Logs, backups, local state
+*.log
+hs_err_pid*
+*.bak
+*.orig
+*.rej
+*.backup*
+opencode.jsonc
+.DS_Store

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext HTTP is used only for local discovery/pairing with the PC helper
+  (pairing_public / pair_phone) and the ADB-reverse loopback endpoints. All
+  compute traffic uses mutual-TLS TMP.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
