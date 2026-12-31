@@ -300,7 +300,7 @@
     "resource_profile": {
       "estimated_cpu_ms": [
         10,
-        1000
+        10000
       ],
       "estimated_memory_bytes": [
         1024,

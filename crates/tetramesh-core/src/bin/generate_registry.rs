@@ -44,7 +44,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         display_name: "Matrix Multiplication".to_string(),
         description: "Multiply two matrices".to_string(),
         resource_profile: ResourceProfile {
-            estimated_cpu_ms: [10, 1000],
+            estimated_cpu_ms: [10, 10000],
             estimated_memory_bytes: [1024, 104857600], // 1KB to 100MB
             estimated_output_bytes: [1024, 104857600],
             is_io_bound: false,
