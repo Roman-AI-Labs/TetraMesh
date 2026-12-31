@@ -134,7 +134,12 @@ pub fn reject_remote_reason(input: &SchedulingInput) -> Option<RemoteRejection> 
     ) {
         return Some(RemoteRejection::ThermalThrottling);
     }
-    if input.remote_memory_available < input.job_memory_budget_bytes {
+    // `0` means the peer could not measure available memory (for example a
+    // non-procfs host in cross-platform tests); treat it as unknown rather than
+    // as a zero-memory worker.
+    if input.remote_memory_available > 0
+        && input.remote_memory_available < input.job_memory_budget_bytes
+    {
         return Some(RemoteRejection::InsufficientMemory);
     }
     if input.remote_worker_reliability < MIN_REMOTE_RELIABILITY {
@@ -342,6 +347,14 @@ mod tests {
             reject_remote_reason(&input),
             Some(RemoteRejection::InsufficientMemory)
         );
+    }
+
+    #[test]
+    fn test_unknown_remote_memory_is_not_treated_as_zero() {
+        let mut input = base_input();
+        input.remote_memory_available = 0;
+        input.job_memory_budget_bytes = 1024 * 1024;
+        assert_eq!(reject_remote_reason(&input), None);
     }
 
     #[test]

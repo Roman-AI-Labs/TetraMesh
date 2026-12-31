@@ -125,8 +125,10 @@ impl CapabilityBroker {
             return false;
         }
 
-        // Memory budget.
-        if caps.memory_available_bytes < job.resource_budget.memory_bytes {
+        // Memory budget (0 means unavailable/unmeasured, not zero memory).
+        if caps.memory_available_bytes > 0
+            && caps.memory_available_bytes < job.resource_budget.memory_bytes
+        {
             return false;
         }
 

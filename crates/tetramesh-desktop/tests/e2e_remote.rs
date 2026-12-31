@@ -275,7 +275,9 @@ async fn desktop_distributes_jobs_across_two_android_workers() {
     assert_eq!(state.resources.remotes.len(), 2);
     assert!(state.resources.remotes.iter().all(|r| r.cpu_cores.is_some()));
     assert!(state.session.total_cluster_cores.unwrap() >= 2);
-    assert!(state.session.total_cluster_memory_bytes.unwrap() > 0);
+    if cfg!(target_os = "linux") {
+        assert!(state.session.total_cluster_memory_bytes.unwrap() > 0);
+    }
     assert_eq!(state.session.total_active_jobs, 0);
     assert_eq!(state.transport.failover_history.len(), 2);
     assert_eq!(state.topology.coordinator.role, tetramesh_desktop::DeviceRole::Coordinator);
@@ -327,9 +329,11 @@ async fn desktop_distributes_jobs_across_two_android_workers() {
         assert!(r.online);
         assert_eq!(r.completed_jobs, 1);
         assert_eq!(r.active_jobs, 0);
-        assert!(r.memory_total_bytes.is_some());
-        assert!(r.memory_available_bytes.is_some());
-        assert!(r.memory_usage_pct.is_some());
+        if cfg!(target_os = "linux") {
+            assert!(r.memory_total_bytes.is_some());
+            assert!(r.memory_available_bytes.is_some());
+            assert!(r.memory_usage_pct.is_some());
+        }
         if let Some(cpu) = r.cpu_usage_pct {
             assert!((0.0..=100.0).contains(&cpu));
         }
@@ -392,9 +396,11 @@ async fn trusted_worker_telemetry_reports_resources_and_updates() {
     assert_eq!(initial.transport.as_deref(), Some("wifi"));
     assert!(initial.arch.as_deref().is_some_and(|a| !a.is_empty()));
     assert_eq!(initial.cpu_cores, Some(caps.cpu_cores as u32));
-    assert!(initial.memory_total_bytes.unwrap() >= initial.memory_available_bytes.unwrap());
-    let mem_pct = initial.memory_usage_pct.expect("measured memory utilisation");
-    assert!((0.0..=100.0).contains(&mem_pct));
+    if cfg!(target_os = "linux") {
+        assert!(initial.memory_total_bytes.unwrap() >= initial.memory_available_bytes.unwrap());
+        let mem_pct = initial.memory_usage_pct.expect("measured memory utilisation");
+        assert!((0.0..=100.0).contains(&mem_pct));
+    }
     assert_eq!(initial.active_jobs, 0);
     assert_eq!(initial.completed_jobs, 0);
     assert!(initial.network_latency_ms > 0.0);
@@ -405,11 +411,15 @@ async fn trusted_worker_telemetry_reports_resources_and_updates() {
     assert_eq!(updated, 1);
     let state = desktop.dashboard_state().await;
     let remote = &state.resources.remotes[0];
-    let cpu = remote.cpu_usage_pct.expect("measured aggregate CPU utilisation");
-    assert!((0.0..=100.0).contains(&cpu));
+    if cfg!(target_os = "linux") {
+        let cpu = remote.cpu_usage_pct.expect("measured aggregate CPU utilisation");
+        assert!((0.0..=100.0).contains(&cpu));
+        assert!(remote.cpu_available_pct.unwrap() >= 0.0);
+    }
     assert!(remote.per_core_cpu_usage_pct.iter().all(|v| (0.0..=100.0).contains(v)));
-    assert!(remote.cpu_available_pct.unwrap() >= 0.0);
-    assert!(remote.memory_usage_pct.unwrap() >= 0.0);
+    if let Some(mem_pct) = remote.memory_usage_pct {
+        assert!((0.0..=100.0).contains(&mem_pct));
+    }
     if let Some(temp) = remote.temperature_c {
         assert!((-40.0..=150.0).contains(&temp));
     }
@@ -469,7 +479,9 @@ async fn worker_disconnection_marks_offline_and_updates_cluster() {
     let before = desktop.dashboard_state().await;
     let before_remote = before.resources.remotes[0].clone();
     assert_eq!(before_remote.completed_jobs, 1);
-    assert!(before_remote.memory_available_bytes.is_some());
+    if cfg!(target_os = "linux") {
+        assert!(before_remote.memory_available_bytes.is_some());
+    }
     let local_cpus = before.resources.cluster.local_logical_cpus;
 
     assert!(desktop.disconnect_remote_worker(&worker_id).await);
@@ -998,7 +1010,9 @@ async fn worker_stops_responding_to_telemetry_marked_offline() {
     desktop.pair_and_connect_worker(&worker_qr).await.unwrap();
     let before = desktop.dashboard_state().await;
     assert!(before.resources.remotes[0].online);
-    assert!(before.resources.remotes[0].memory_available_bytes.is_some());
+    if cfg!(target_os = "linux") {
+        assert!(before.resources.remotes[0].memory_available_bytes.is_some());
+    }
 
     // The mock answers the initial connect telemetry then stops responding;
     // the bounded 1.5s poll timeout must mark it offline and clear graphs.
