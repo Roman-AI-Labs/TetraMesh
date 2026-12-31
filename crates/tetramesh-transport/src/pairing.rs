@@ -79,7 +79,7 @@ impl PairingPayload {
             device_id: device_id.clone(),
             device_name: device_name.to_string(),
             fingerprint: identity.fingerprint().to_colon_hex(),
-            certificate_der_base64: base64_encode(&identity.certificate.0),
+            certificate_der_base64: base64_encode(identity.certificate.as_ref()),
             address: address.map(|a| a.to_string()),
         }
     }
@@ -165,9 +165,9 @@ impl PairingPayload {
 
     /// Decode the certificate and verify that its recomputed SHA-256
     /// fingerprint matches the advertised one (Section 36.4 steps 2-3).
-    pub fn verified_certificate(&self) -> Result<rustls::Certificate, PairingError> {
+    pub fn verified_certificate(&self) -> Result<rustls::pki_types::CertificateDer<'static>, PairingError> {
         let der = self.certificate_der()?;
-        let cert = rustls::Certificate(der);
+        let cert = rustls::pki_types::CertificateDer::from(der);
         let computed = certificate_fingerprint(&cert);
         let advertised = self.claimed_fingerprint()?;
         if computed != advertised {

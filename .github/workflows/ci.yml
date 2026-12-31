@@ -45,12 +45,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
       - name: Install Rust Android target
         run: rustup target add aarch64-linux-android
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
       - name: Cross-compile Android native library
-        run: cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --release
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/26.1.10909125"
+          cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --release
       - name: Build Android app
         run: cd android && ./gradlew assembleRelease
 
@@ -61,8 +72,13 @@ jobs:
       - name: Install Linux WebView dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2" --locked
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Build desktop bundle
-        run: cd desktop && npm install && npm run tauri build
+        run: |
+          cd desktop
+          npm install
+          npm run build
+          npm run tauri -- build --bundles deb

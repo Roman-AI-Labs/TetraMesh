@@ -15,7 +15,3 @@ crate-type = ["rlib"]
 [[bin]]
 name = "generate-registry"
 path = "src/bin/generate_registry.rs"
-
-[build-dependencies]
-# Genuine Tetra-Lang compiler integration (unmodified sibling project).
-tetra = { path = "../../.." }

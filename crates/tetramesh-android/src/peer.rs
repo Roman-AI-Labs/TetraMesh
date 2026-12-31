@@ -73,7 +73,7 @@ pub async fn submit_peer_job(
         worker.coordinator_context().await;
     let tls_config = TlsConfig::new(
         vec![identity.certificate.clone()],
-        identity.private_key.clone(),
+        identity.private_key.clone_key(),
         &trust_store,
     )
     .map_err(|e| format!("TLS config: {e}"))?;

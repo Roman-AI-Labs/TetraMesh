@@ -15,47 +15,74 @@
 
 use std::sync::Arc;
 
-use rustls::client::{ServerCertVerified, ServerCertVerifier};
-use rustls::server::{ClientCertVerified, ClientCertVerifier};
-use rustls::{Certificate, ClientConfig, DistinguishedName, PrivateKey, ServerConfig, ServerName};
+use rustls::client::danger::{
+    HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier,
+};
+use rustls::crypto::{
+    verify_tls12_signature, verify_tls13_signature, WebPkiSupportedAlgorithms,
+};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
+use rustls::{
+    ClientConfig, DigitallySignedStruct, DistinguishedName, ServerConfig, SignatureScheme,
+};
 
 use crate::identity::{certificate_fingerprint, CertFingerprint, TrustStore};
 
 /// TLS configuration for a node (Sections 10.6, 36.3 `TlsConfig`).
-#[derive(Clone)]
 pub struct TlsConfig {
     pub server_config: ServerConfig,
     pub client_config: ClientConfig,
-    pub certificate_chain: Vec<Certificate>,
-    pub private_key: PrivateKey,
-    pub trusted_peers: Vec<Certificate>,
+    pub certificate_chain: Vec<CertificateDer<'static>>,
+    pub private_key: PrivateKeyDer<'static>,
+    pub trusted_peers: Vec<CertificateDer<'static>>,
     pub require_mutual_auth: bool,
     pub alpn_protocols: Vec<Vec<u8>>,
+}
+
+impl Clone for TlsConfig {
+    fn clone(&self) -> Self {
+        Self {
+            server_config: self.server_config.clone(),
+            client_config: self.client_config.clone(),
+            certificate_chain: self.certificate_chain.clone(),
+            private_key: self.private_key.clone_key(),
+            trusted_peers: self.trusted_peers.clone(),
+            require_mutual_auth: self.require_mutual_auth,
+            alpn_protocols: self.alpn_protocols.clone(),
+        }
+    }
 }
 
 /// TLS connection
 pub struct TlsConnection {
     pub stream: tokio_rustls::TlsStream<tokio::net::TcpStream>,
-    pub peer_certificate: Option<Certificate>,
+    pub peer_certificate: Option<CertificateDer<'static>>,
 }
 
 /// ALPN protocol identifier negotiated for TMP (Section 10.6).
 pub const ALPN_TMP: &[u8] = b"tmp/1.0";
 
+#[allow(deprecated)]
+fn ring_crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 /// Exact-pin server certificate verifier (client side).
+#[derive(Debug)]
 struct PinnedServerVerifier {
     fingerprints: Vec<CertFingerprint>,
+    supported: WebPkiSupportedAlgorithms,
 }
 
 impl ServerCertVerifier for PinnedServerVerifier {
     fn verify_server_cert(
         &self,
-        end_entity: &Certificate,
-        _intermediates: &[Certificate],
-        _server_name: &ServerName,
-        _scts: &mut dyn Iterator<Item = &[u8]>,
+        end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
         _ocsp_response: &[u8],
-        _now: std::time::SystemTime,
+        _now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
         let fp = certificate_fingerprint(end_entity);
         if self.fingerprints.iter().any(|p| p == &fp) {
@@ -66,13 +93,37 @@ impl ServerCertVerifier for PinnedServerVerifier {
             ))
         }
     }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls12_signature(message, cert, dss, &self.supported)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls13_signature(message, cert, dss, &self.supported)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.supported.supported_schemes()
+    }
 }
 
 /// Exact-pin client certificate verifier (server side). Requires a client
 /// certificate and accepts only pinned peer certificates.
+#[derive(Debug)]
 struct PinnedClientVerifier {
     fingerprints: Vec<CertFingerprint>,
     empty_subjects: Vec<DistinguishedName>,
+    supported: WebPkiSupportedAlgorithms,
 }
 
 impl ClientCertVerifier for PinnedClientVerifier {
@@ -84,15 +135,15 @@ impl ClientCertVerifier for PinnedClientVerifier {
         true
     }
 
-    fn client_auth_root_subjects(&self) -> &[DistinguishedName] {
+    fn root_hint_subjects(&self) -> &[DistinguishedName] {
         &self.empty_subjects
     }
 
     fn verify_client_cert(
         &self,
-        end_entity: &Certificate,
-        _intermediates: &[Certificate],
-        _now: std::time::SystemTime,
+        end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _now: UnixTime,
     ) -> Result<ClientCertVerified, rustls::Error> {
         let fp = certificate_fingerprint(end_entity);
         if self.fingerprints.iter().any(|p| p == &fp) {
@@ -102,6 +153,28 @@ impl ClientCertVerifier for PinnedClientVerifier {
                 rustls::CertificateError::UnknownIssuer,
             ))
         }
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls12_signature(message, cert, dss, &self.supported)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls13_signature(message, cert, dss, &self.supported)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.supported.supported_schemes()
     }
 }
 
@@ -114,36 +187,40 @@ impl TlsConfig {
     /// the peer certificates pinned at pairing; its fingerprints are the only
     /// certificates accepted on either side of the mutual handshake.
     pub fn new(
-        certificate_chain: Vec<Certificate>,
-        private_key: PrivateKey,
+        certificate_chain: Vec<CertificateDer<'static>>,
+        private_key: PrivateKeyDer<'static>,
         trust_store: &TrustStore,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let trusted_peers: Vec<Certificate> = trust_store.certificates().to_vec();
+        let trusted_peers: Vec<CertificateDer<'static>> =
+            trust_store.certificates().to_vec();
         let fingerprints: Vec<CertFingerprint> = trusted_peers
             .iter()
             .map(certificate_fingerprint)
             .collect();
+        let provider = ring_crypto_provider();
+        let supported = provider.signature_verification_algorithms;
 
         let client_verifier = Arc::new(PinnedClientVerifier {
             fingerprints: fingerprints.clone(),
             empty_subjects: Vec::new(),
+            supported,
         });
         // Restrict both sides to TLS 1.3 only (Sections 10.6, 36.7).
-        let mut server_config = ServerConfig::builder()
-            .with_safe_default_cipher_suites()
-            .with_safe_default_kx_groups()
+        let mut server_config = ServerConfig::builder_with_provider(provider.clone())
             .with_protocol_versions(&[&rustls::version::TLS13])?
             .with_client_cert_verifier(client_verifier)
-            .with_single_cert(certificate_chain.clone(), private_key.clone())?;
+            .with_single_cert(certificate_chain.clone(), private_key.clone_key())?;
         server_config.alpn_protocols = vec![ALPN_TMP.to_vec()];
 
-        let server_verifier = Arc::new(PinnedServerVerifier { fingerprints });
-        let mut client_config = ClientConfig::builder()
-            .with_safe_default_cipher_suites()
-            .with_safe_default_kx_groups()
+        let server_verifier = Arc::new(PinnedServerVerifier {
+            fingerprints,
+            supported,
+        });
+        let mut client_config = ClientConfig::builder_with_provider(provider)
             .with_protocol_versions(&[&rustls::version::TLS13])?
+            .dangerous()
             .with_custom_certificate_verifier(server_verifier)
-            .with_client_auth_cert(certificate_chain.clone(), private_key.clone())?;
+            .with_client_auth_cert(certificate_chain.clone(), private_key.clone_key())?;
         client_config.alpn_protocols = vec![ALPN_TMP.to_vec()];
 
         Ok(Self {
@@ -161,7 +238,7 @@ impl TlsConfig {
     ///
     /// This is an *exact* fingerprint comparison, not CA chain validation: the
     /// peer's end-entity certificate must be one of the pinned certificates.
-    pub fn verify_peer_certificate(&self, peer_cert: &Certificate) -> bool {
+    pub fn verify_peer_certificate(&self, peer_cert: &CertificateDer<'_>) -> bool {
         let fp = certificate_fingerprint(peer_cert);
         self.trusted_peers
             .iter()
@@ -169,7 +246,7 @@ impl TlsConfig {
     }
 
     /// The fingerprint of a peer certificate (for logging / UI, Section 36.4).
-    pub fn peer_fingerprint(peer_cert: &Certificate) -> CertFingerprint {
+    pub fn peer_fingerprint(peer_cert: &CertificateDer<'_>) -> CertFingerprint {
         certificate_fingerprint(peer_cert)
     }
 }
@@ -188,7 +265,7 @@ mod tests {
 
         let cfg = TlsConfig::new(
             vec![local.certificate.clone()],
-            local.private_key.clone(),
+            local.private_key.clone_key(),
             &store,
         )
         .expect("build tls config");
@@ -207,7 +284,7 @@ mod tests {
 
         let cfg = TlsConfig::new(
             vec![local.certificate.clone()],
-            local.private_key.clone(),
+            local.private_key.clone_key(),
             &store,
         )
         .unwrap();

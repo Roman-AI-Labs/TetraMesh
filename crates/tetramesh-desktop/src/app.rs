@@ -329,7 +329,7 @@ impl DesktopApp {
             .verified_certificate()
             .map_err(|e| DashboardError::InvalidInput(format!("pairing QR: {e}")))?;
         let fp = tetramesh_transport::certificate_fingerprint(&cert).to_colon_hex();
-        let cert_hex = hex_encode(&cert.0);
+        let cert_hex = hex_encode(cert.as_ref());
         let advertised = payload.socket_addr().ok().flatten();
         let mut inner = self.inner.lock().await;
         payload
@@ -482,7 +482,7 @@ impl DesktopApp {
 
         let tls_config = TlsConfig::new(
             vec![identity.certificate.clone()],
-            identity.private_key.clone(),
+            identity.private_key.clone_key(),
             &trust_store,
         )
         .map_err(|e| DashboardError::Runtime(format!("TLS config: {e}")))?;
@@ -3315,7 +3315,7 @@ fn load_persisted_pairings(inner: &mut DesktopInner) {
             .map(|t| t.with_timezone(&Utc));
         if trust_status == TrustStatus::Trusted {
             if let Ok(der) = hex_decode(&p.certificate_hex) {
-                let cert = rustls::Certificate(der);
+                let cert = rustls::pki_types::CertificateDer::from(der);
                 let computed = tetramesh_transport::certificate_fingerprint(&cert).to_colon_hex();
                 if computed.eq_ignore_ascii_case(&p.fingerprint) {
                     inner.trust_store.pin(cert);

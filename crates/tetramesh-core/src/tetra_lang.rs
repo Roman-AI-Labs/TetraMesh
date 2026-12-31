@@ -1,8 +1,8 @@
 //! Genuine Tetra-Lang integration (Objective A / Architecture Section 04).
 //!
-//! The Rust code in [`generated`] is produced at build time by the actual
-//! Tetra-Lang compiler (parser -> typechecker -> Rust code generator) from
-//! `resources/tetramesh_tetra_phase.tetra`. It exercises the compiler-supported
+//! The Rust code in [`generated`] is a checked-in snapshot produced by the
+//! actual Tetra-Lang compiler (parser -> typechecker -> Rust code generator)
+//! from `resources/tetramesh_tetra_phase.tetra`. It exercises the compiler-supported
 //! phase subset:
 //!
 //! - `phase_transition(to)` / `phase_get()`

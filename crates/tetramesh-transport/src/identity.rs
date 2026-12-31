@@ -19,7 +19,7 @@
 //! actually require mutual authentication.
 
 use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair};
-use rustls::{Certificate, PrivateKey};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
@@ -29,12 +29,20 @@ const CERT_VALIDITY_DAYS: i64 = 365;
 
 /// A device's long-term identity: an `Ed25519` key pair and its self-signed
 /// certificate (Section 36.3 `KeyMaterial`).
-#[derive(Clone)]
 pub struct DeviceIdentity {
     /// The self-signed X.509 certificate (DER).
-    pub certificate: Certificate,
+    pub certificate: CertificateDer<'static>,
     /// The matching private key (PKCS#8 DER).
-    pub private_key: PrivateKey,
+    pub private_key: PrivateKeyDer<'static>,
+}
+
+impl Clone for DeviceIdentity {
+    fn clone(&self) -> Self {
+        Self {
+            certificate: self.certificate.clone(),
+            private_key: self.private_key.clone_key(),
+        }
+    }
 }
 
 impl DeviceIdentity {
@@ -61,11 +69,13 @@ impl DeviceIdentity {
         let cert = rcgen::Certificate::from_params(params)
             .map_err(|e| IdentityError::Generation(e.to_string()))?;
 
-        let certificate = Certificate(
+        let certificate = CertificateDer::from(
             cert.serialize_der()
                 .map_err(|e| IdentityError::Generation(e.to_string()))?,
         );
-        let private_key = PrivateKey(cert.serialize_private_key_der());
+        let private_key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
+            cert.serialize_private_key_der(),
+        ));
 
         Ok(Self {
             certificate,
@@ -85,8 +95,8 @@ impl DeviceIdentity {
     pub fn to_persisted_json(&self) -> Result<String, IdentityError> {
         Ok(serde_json::json!({
             "version": 1,
-            "certificate_hex": hex_encode(&self.certificate.0),
-            "private_key_hex": hex_encode(&self.private_key.0),
+            "certificate_hex": hex_encode(self.certificate.as_ref()),
+            "private_key_hex": hex_encode(self.private_key.secret_der()),
         })
         .to_string())
     }
@@ -103,14 +113,14 @@ impl DeviceIdentity {
             .get("private_key_hex")
             .and_then(|v| v.as_str())
             .ok_or_else(|| IdentityError::Generation("identity file missing private_key_hex".into()))?;
-        let certificate = Certificate(
+        let certificate = CertificateDer::from(
             hex_decode(cert_hex)
                 .ok_or_else(|| IdentityError::Generation("invalid certificate_hex".into()))?,
         );
-        let private_key = PrivateKey(
+        let private_key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
             hex_decode(key_hex)
                 .ok_or_else(|| IdentityError::Generation("invalid private_key_hex".into()))?,
-        );
+        ));
         Ok(Self {
             certificate,
             private_key,
@@ -163,12 +173,12 @@ fn hex_encode(bytes: &[u8]) -> String {
 
 fn hex_decode(input: &str) -> Option<Vec<u8>> {
     let cleaned: String = input.chars().filter(|c| !c.is_whitespace()).collect();
-    if cleaned.len() % 2 != 0 {
+    if !cleaned.len().is_multiple_of(2) {
         return None;
     }
     let bytes = cleaned.as_bytes();
     let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks_exact(2) {
+    for pair in bytes.as_chunks::<2>().0 {
         let hi = (pair[0] as char).to_digit(16)?;
         let lo = (pair[1] as char).to_digit(16)?;
         out.push(((hi << 4) | lo) as u8);
@@ -204,9 +214,9 @@ impl std::fmt::Display for CertFingerprint {
 }
 
 /// Compute the SHA-256 fingerprint of a DER certificate.
-pub fn certificate_fingerprint(cert: &Certificate) -> CertFingerprint {
+pub fn certificate_fingerprint(cert: &CertificateDer<'_>) -> CertFingerprint {
     let mut hasher = Sha256::new();
-    hasher.update(&cert.0);
+    hasher.update(cert.as_ref());
     let mut out = [0u8; 32];
     out.copy_from_slice(&hasher.finalize());
     CertFingerprint(out)
@@ -218,7 +228,7 @@ pub fn certificate_fingerprint(cert: &Certificate) -> CertFingerprint {
 #[derive(Default, Clone)]
 pub struct TrustStore {
     pinned: HashSet<CertFingerprint>,
-    certs: Vec<Certificate>,
+    certs: Vec<CertificateDer<'static>>,
 }
 
 impl TrustStore {
@@ -228,7 +238,7 @@ impl TrustStore {
     }
 
     /// Pin a peer certificate (Section 36.4 step 3). Returns its fingerprint.
-    pub fn pin(&mut self, cert: Certificate) -> CertFingerprint {
+    pub fn pin(&mut self, cert: CertificateDer<'static>) -> CertFingerprint {
         let fp = certificate_fingerprint(&cert);
         if self.pinned.insert(fp.clone()) {
             self.certs.push(cert);
@@ -246,12 +256,12 @@ impl TrustStore {
     }
 
     /// Whether a presented certificate is trusted (pinned).
-    pub fn is_trusted(&self, cert: &Certificate) -> bool {
+    pub fn is_trusted(&self, cert: &CertificateDer<'_>) -> bool {
         self.pinned.contains(&certificate_fingerprint(cert))
     }
 
     /// All pinned certificates (for building a rustls root store).
-    pub fn certificates(&self) -> &[Certificate] {
+    pub fn certificates(&self) -> &[CertificateDer<'static>] {
         &self.certs
     }
 
@@ -282,8 +292,8 @@ mod tests {
         let a = DeviceIdentity::generate("device-a").unwrap();
         let b = DeviceIdentity::generate("device-b").unwrap();
         assert_ne!(a.fingerprint(), b.fingerprint());
-        assert!(a.certificate.0.len() > 100);
-        assert!(!a.private_key.0.is_empty());
+        assert!(a.certificate.as_ref().len() > 100);
+        assert!(!a.private_key.secret_der().is_empty());
     }
 
     #[test]
@@ -331,7 +341,7 @@ mod tests {
         let first = DeviceIdentity::load_or_create(&path, "device-persist").unwrap();
         let second = DeviceIdentity::load_or_create(&path, "device-persist").unwrap();
         assert_eq!(first.fingerprint(), second.fingerprint());
-        assert_eq!(first.certificate.0, second.certificate.0);
+        assert_eq!(first.certificate.as_ref(), second.certificate.as_ref());
         let json = first.to_persisted_json().unwrap();
         let restored = DeviceIdentity::from_persisted_json(&json).unwrap();
         assert_eq!(first.fingerprint(), restored.fingerprint());

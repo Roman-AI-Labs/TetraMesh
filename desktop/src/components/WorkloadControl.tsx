@@ -23,7 +23,9 @@ interface WorkloadControlProps {
   onCancel: (jobId: string) => Promise<void>;
 }
 
-const EXECUTION_MODES: ExecutionMode[] = [
+type SimpleExecutionMode = Exclude<ExecutionMode, { Custom: string }>;
+
+const EXECUTION_MODES: SimpleExecutionMode[] = [
   "Auto",
   "LocalOnly",
   "RemoteOnly",
@@ -79,7 +81,8 @@ function JobSubmissionFormView({
   const [operation, setOperation] = useState<string>(
     operations[0]?.id ?? "sha256",
   );
-  const [executionMode, setExecutionMode] = useState<ExecutionMode>("Auto");
+  const [executionMode, setExecutionMode] =
+    useState<SimpleExecutionMode>("Auto");
   const [priority, setPriority] = useState<number>(128);
   const [inputKind, setInputKind] = useState<"text" | "data_uri">("text");
   const [text, setText] = useState<string>("");
@@ -144,8 +147,10 @@ function JobSubmissionFormView({
       <label className="job-form__field">
         <span>Execution mode</span>
         <select
-          value={typeof executionMode === "string" ? executionMode : "Auto"}
-          onChange={(e) => setExecutionMode(e.target.value as ExecutionMode)}
+          value={executionMode}
+          onChange={(e) =>
+            setExecutionMode(e.target.value as SimpleExecutionMode)
+          }
         >
           {EXECUTION_MODES.map((m) => (
             <option key={m} value={m}>

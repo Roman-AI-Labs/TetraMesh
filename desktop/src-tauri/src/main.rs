@@ -6,8 +6,10 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use tetramesh_desktop::tauri_commands::{commands, telemetry_poll_loop, DesktopState};
+use tetramesh_desktop::tauri_commands::{telemetry_poll_loop, DesktopState};
 use tetramesh_desktop::tray::TrayMenu;
+
+mod commands;
 
 fn main() {
     // The optional tray menu model is defined in pure Rust (Section 25.5).

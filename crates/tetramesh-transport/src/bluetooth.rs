@@ -190,7 +190,7 @@ impl Transport for BluetoothTransport {
 
         // Perform TLS 1.3 handshake over the GATT byte stream.
         let connector = TlsConnector::from(Arc::new(self.tls_config.client_config.clone()));
-        let domain = rustls::ServerName::try_from("localhost")
+        let domain = rustls::pki_types::ServerName::try_from("localhost")
             .map_err(|e| TransportError::ConnectionFailed(format!("Invalid domain: {}", e)))?;
 
         let tls_stream = connector

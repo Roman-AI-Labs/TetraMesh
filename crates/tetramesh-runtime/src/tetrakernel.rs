@@ -213,9 +213,12 @@ unsafe impl Sync for TkLibrary {}
 
 impl Drop for TkLibrary {
     fn drop(&mut self) {
-        // SAFETY: `handle` came from a successful `dlopen` and is closed once.
-        unsafe {
-            libc::dlclose(self.handle);
+        #[cfg(unix)]
+        {
+            // SAFETY: `handle` came from a successful `dlopen` and is closed once.
+            unsafe {
+                libc::dlclose(self.handle);
+            }
         }
     }
 }

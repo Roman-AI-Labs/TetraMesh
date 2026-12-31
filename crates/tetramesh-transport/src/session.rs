@@ -39,7 +39,7 @@ pub async fn connect_tls(
         .await
         .map_err(|e| TransportError::ConnectionFailed(format!("TCP connect failed: {e}")))?;
     let connector = TlsConnector::from(Arc::new(config.client_config.clone()));
-    let domain = rustls::ServerName::try_from(server_name)
+    let domain = rustls::pki_types::ServerName::try_from(server_name.to_string())
         .map_err(|e| TransportError::ConnectionFailed(format!("invalid server name: {e}")))?;
     let tls_stream = connector
         .connect(domain, stream)
@@ -81,7 +81,7 @@ pub async fn accept_tls_stream(
 }
 
 fn verify_pinned_peer(
-    certs: Option<&[rustls::Certificate]>,
+    certs: Option<&[rustls::pki_types::CertificateDer<'static>]>,
     config: &TlsConfig,
 ) -> Result<(), TransportError> {
     let Some(certs) = certs else {
@@ -354,9 +354,9 @@ mod tests {
         let mut store_b = TrustStore::new();
         store_b.pin(a.certificate.clone());
         let cfg_a =
-            TlsConfig::new(vec![a.certificate.clone()], a.private_key.clone(), &store_a).unwrap();
+            TlsConfig::new(vec![a.certificate.clone()], a.private_key.clone_key(), &store_a).unwrap();
         let cfg_b =
-            TlsConfig::new(vec![b.certificate.clone()], b.private_key.clone(), &store_b).unwrap();
+            TlsConfig::new(vec![b.certificate.clone()], b.private_key.clone_key(), &store_b).unwrap();
         (a, b, cfg_a, cfg_b, store_a, store_b)
     }
 
@@ -498,7 +498,7 @@ mod tests {
         rogue_store.pin(_b.certificate.clone());
         let rogue_cfg = TlsConfig::new(
             vec![rogue.certificate.clone()],
-            rogue.private_key.clone(),
+            rogue.private_key.clone_key(),
             &rogue_store,
         )
         .unwrap();

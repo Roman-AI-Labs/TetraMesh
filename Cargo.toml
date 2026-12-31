@@ -10,6 +10,9 @@ members = [
     "crates/tetramesh-bench",
     "crates/tetramesh-fuzz",
 ]
+# The Tauri shell has its own manifest and optional WebView dependencies; it is
+# built separately by the desktop job (cd desktop && npm run tauri build).
+exclude = ["desktop/src-tauri"]
 
 [profile.release]
 opt-level = 3
