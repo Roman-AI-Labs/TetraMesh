@@ -46,8 +46,9 @@ TetraMesh shares compute **both ways** between an Android phone and a PC:
 
 - **Phone → PC** — the phone sends verified warmup/compute jobs to the PC worker over a mutual-TLS TMP session.
 - **PC → Phone** — the PC coordinator connects back to the phone worker and sends verified warmup/compute jobs automatically.
-- **Wi-Fi** — LAN discovery via UDP broadcast (`15560`), pairing over HTTP (`15557`), and mutual-TLS TMP on TCP `15558` (PC worker) / `15555` (phone worker). Routed/Tailscale networks can be used with an optional manual PC address.
-- **USB** — the PC helper bridges both devices with ADB (`adb forward` / `adb reverse`), auto-pairs, and runs the same two-way boost jobs.
+- **Pair without USB (QR code)** — the desktop dashboard shows its pairing QR code. Tap **Scan PC QR code** in the Android app to pin the PC certificate and pair over Wi-Fi without plugging in USB.
+- **Wi-Fi** — QR pairing, LAN discovery via UDP broadcast (`15560`), pairing over HTTP (`15557`), and mutual-TLS TMP on TCP `15558` (PC worker) / `15555` (phone worker). Routed/Tailscale networks can be used with an optional manual PC address.
+- **USB** — the PC helper bridges both devices with ADB (`adb forward` / `adb reverse`), auto-launches/auto-pairs the phone, and runs the same two-way boost jobs. Both sides remember Wi-Fi endpoints learned during USB pairing so syncing continues over Wi-Fi after USB is unplugged.
 - **Shared resources** — both UIs show measured phone/PC CPU cores, memory, total cluster resources, and the last verified job in both directions.
 - **Persistent pairing** — each side keeps its Ed25519 identity and pinned peer certificates on disk, so a paired phone and PC reconnect after restarts without re-pairing.
 
@@ -57,7 +58,7 @@ TetraMesh shares compute **both ways** between an Android phone and a PC:
 | --- | --- |
 | **Simple Mode UI** | Two switches: **Boost over Wi-Fi** and **Boost over USB**; live shared resources; verified job counts and summaries in both directions. |
 | **Continuous Wi-Fi boost** | Auto-boost retries every ~5 s while Wi-Fi boost is on, remembers the PC address and pairing key, and persists job counts across restarts. |
-| **Transports** | Wi-Fi (UDP discovery + HTTP pairing + mutual-TLS TMP) and USB (ADB forward/reverse). The Android app has no Bluetooth, camera, QR scanner, location, contacts, or storage permissions. |
+| **Transports** | Wi-Fi (desktop QR pairing + UDP discovery + HTTP pairing + mutual-TLS TMP) and USB (ADB forward/reverse with automatic Wi-Fi sync). The camera is used only for QR pairing; no Bluetooth, location, contacts, or storage permissions. |
 | **Security** | TLS 1.3 mutual authentication with exact Ed25519 certificate pinning, TMP replay protection, 64 MiB message cap, bounded zlib, allowlisted workloads only, resource budgets, and device revocation. |
 | **Native runtime** | Rust workspace: 8 crates covering core models, transport, scheduler, runtime executor, Android worker, desktop coordinator, benchmarks, and fuzzing. |
 | **Workloads** | 23 deterministic, allowlisted operations — linear algebra, hashing/checksums, compression, tensor/image preprocessing, and tokenization. No arbitrary remote code execution. |
@@ -111,17 +112,17 @@ TetraMesh is organised into six layers:
 ### Wi-Fi boost
 
 1. The PC helper (`tetramesh-launcher`) starts a **UDP discovery responder on `15560`**, a **pairing/discovery HTTP server on `15557`**, and a **mutual-TLS TMP PC worker on `15558`**.
-2. The phone discovers the PC on the LAN (or uses the optional manual **PC address**), fetches the pairing envelope, verifies the fingerprint, and pins the PC certificate.
+2. Pair without USB by scanning the desktop QR code in the Android app, or let the phone discover the PC on the LAN (or use the optional manual **PC address**). Either way the phone verifies the fingerprint, pins the PC certificate, and posts its own pairing key back.
 3. The phone sends a verified warmup/compute job **phone → PC** to TCP `15558` and checks the result checksum.
 4. The PC coordinator connects back to the phone worker on TCP `15555` and sends a verified job **PC → phone** automatically.
-5. Pairing is open for **5 minutes** after launch (or via **Pair Phone (5 min)** on the dashboard). Already-trusted device IDs may re-pair with a new certificate at any time.
+5. Pairing is open for **5 minutes** after launch (or via **Open Pairing (5 min)** / **Pair Phone** on the desktop dashboard). Already-trusted device IDs may re-pair with a new certificate at any time.
 
 ### USB boost
 
 1. Connect the phone with USB debugging enabled.
 2. The PC helper sets up ADB forwarding/reverse (`adb reverse tcp:15557`, `adb forward tcp:15555/15556`), starts the app if needed, fetches the phone pairing envelope over loopback, pins it, and connects over mutual-TLS TMP.
 3. The phone can also call the PC's allowlisted `/api/peer_boost` endpoint over the reverse tunnel.
-4. Both directions run the same verified boost jobs and report measured results in the UIs.
+4. Both directions run the same verified boost jobs and report measured results in the UIs. The phone learns the PC's LAN/VPN addresses over USB and immediately syncs over Wi-Fi; the desktop keeps the phone's Wi-Fi endpoint for automatic reconnect after USB is unplugged.
 
 ### Identity & trust
 
@@ -169,10 +170,10 @@ The launcher prints the local dashboard URL with its per-launch token and the LA
 
 ## Using the app
 
-1. **Start the PC helper** (`tetramesh-launcher`, or `tetramesh` after the install script). The dashboard opens on `127.0.0.1:38421` with a random per-launch token.
+1. **Start the PC helper** (`tetramesh-launcher`, or `tetramesh` after the install script). The dashboard opens on `127.0.0.1:38421` with a random per-launch token and shows the **Pair without USB** QR code (press **Open Pairing (5 min)** if the window expired).
 2. **Open TetraMesh on the phone** on the same Wi-Fi network — or enter the PC address in the optional **PC address** field for routed/Tailscale networks.
-3. **Leave Boost over Wi-Fi ON.** The phone finds the PC, pairs, and runs the first two-way boost automatically.
-4. **Plug in USB and enable USB debugging** to use **Boost over USB**. The PC helper automatically sets up ADB forwarding/reverse and pairs the phone.
+3. **Tap Scan PC QR code** in the app and scan the desktop QR code to pair without USB; the first two-way boost runs automatically. Leaving Boost over Wi-Fi ON also lets the phone discover the PC automatically.
+4. **Plug in USB and enable USB debugging** to use **Boost over USB**. The PC helper automatically sets up ADB forwarding/reverse, launches/pairs the phone, and syncs both directions. Both sides remember Wi-Fi endpoints so syncing continues over Wi-Fi after USB is unplugged.
 
 Both UIs show measured phone/PC CPU cores, memory, cluster totals, and the last verified job in each direction. If a device disconnects, it is marked offline, its worker is deregistered, and historical counters are preserved until reconnect.
 
@@ -362,7 +363,7 @@ TetraMesh/
 - **Resource budgets** — per-job memory, output, and CPU-time limits enforced on the worker; oversized results rejected on the coordinator.
 - **Pairing window** — 5 minutes after launch; pairing can be re-armed explicitly from the loopback dashboard.
 - **Device revocation** — removes the pinned certificate, drops the live session, and deregisters the worker.
-- **Minimal Android permissions** — `INTERNET`, `FOREGROUND_SERVICE` (+ `DATA_SYNC`), `POST_NOTIFICATIONS`, `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`. Bluetooth, camera, location, contacts, and external storage permissions are explicitly removed.
+- **Minimal Android permissions** — `INTERNET`, `FOREGROUND_SERVICE` (+ `DATA_SYNC`), `POST_NOTIFICATIONS`, `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`, and `CAMERA` (used only to scan the desktop pairing QR code). Bluetooth, location, contacts, and external storage permissions are explicitly removed.
 - **Loopback-only dashboard** — `127.0.0.1:38421` with a random per-launch token, compared in constant time.
 - **Optional components** — TetraKernel can be disabled with `TK_DISABLE=1`; Shizuku is optional and never required for core functionality.
 - **Honest telemetry** — measured values only; unavailable sources report `Unknown`/`Unavailable`.
